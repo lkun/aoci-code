@@ -289,12 +289,19 @@ func parseRootDeclarations(raw []byte) ([]Descriptor, []Finding) {
 		if depends := values["depends"]; depends != "" && depends != "-" {
 			descriptor.DependsOn = strings.Split(depends, ",")
 		}
-		canonical, known := canonicalDescriptors[descriptor.ID]
-		if !known || descriptor.Kind != canonical.Kind || descriptor.Path != canonical.Path || descriptor.FormatVersion != canonical.FormatVersion {
-			findings = append(findings, Finding{Code: "volume_descriptor_invalid", AssetID: descriptor.ID, Line: lineIndex + 1, Message: "the descriptor must match the canonical Volumes v1 id, kind, path, and format"})
-		}
+		// Security check first: unsafe paths are rejected as volume_path_unsafe
+		// before any descriptor matching, so relocation never widens traversal.
 		if normalized, err := afs.NormalizeRelPath(descriptor.Path); err != nil || normalized != descriptor.Path {
 			findings = append(findings, Finding{Code: "volume_path_unsafe", AssetID: descriptor.ID, Line: lineIndex + 1, Message: "Volume path must be a normalized repository-relative path"})
+		}
+		canonical, known := canonicalDescriptors[descriptor.ID]
+		// External volumes relocation (ATDC G-EXT-01): the declaration may place a
+		// canonical volume in a repository-relative subdirectory (e.g.
+		// ".aoci/volumes/aoci.code.txt"), typically a directory symlink to storage
+		// outside the working tree. The basename must still match the canonical
+		// path so identity stays unambiguous.
+		if !known || descriptor.Kind != canonical.Kind || filepath.Base(descriptor.Path) != filepath.Base(canonical.Path) || descriptor.FormatVersion != canonical.FormatVersion {
+			findings = append(findings, Finding{Code: "volume_descriptor_invalid", AssetID: descriptor.ID, Line: lineIndex + 1, Message: "the descriptor must match the canonical Volumes v1 id, kind, path basename, and format"})
 		}
 		pathKey := strings.ToLower(strings.ReplaceAll(descriptor.Path, "\\", "/"))
 		if seenID[descriptor.ID] {
