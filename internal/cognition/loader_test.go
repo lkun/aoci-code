@@ -663,7 +663,10 @@ func TestUnsafeDescriptorIsRejectedBeforeFileAccess(t *testing.T) {
 	}
 
 	set, err := Load(repository, "aoci.txt")
-	if err == nil || !hasFinding(set.Errors, "volume_descriptor_invalid") {
+	// ATDC G-EXT-01: traversal paths are now rejected as volume_path_unsafe
+	// (security check runs before descriptor matching); rejection and the
+	// no-early-file-access guarantee are unchanged.
+	if err == nil || !hasFinding(set.Errors, "volume_path_unsafe") {
 		t.Fatalf("unsafe descriptor was not rejected: err=%v findings=%#v", err, set.Errors)
 	}
 	if len(set.Meta.Raw) != 0 || len(set.Volumes["meta"].Raw) != 0 {

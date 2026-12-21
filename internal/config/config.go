@@ -164,6 +164,12 @@ type Config struct {
 
 	IndexPath string `json:"index_path"`
 
+	// VolumesDir optionally relocates every cognition volume (root/meta/code/database)
+	// into a repository-relative subdirectory, e.g. ".aoci/volumes". Empty keeps the
+	// historical root placement. The directory itself may be a symlink to storage
+	// outside the repository; only the relative segment is governed here.
+	VolumesDir string `json:"volumes_dir,omitempty"`
+
 	ExcludeDirs     []string `json:"exclude_dirs"`
 	ExcludeRootDirs []string `json:"exclude_root_dirs,omitempty"`
 	ExcludeFiles    []string `json:"exclude_files"`
@@ -993,6 +999,9 @@ func normalizeForSave(cfg *Config) error {
 	if err := validateIndexPath(cfg.IndexPath); err != nil {
 		return err
 	}
+	if err := validateVolumesDir(cfg.VolumesDir); err != nil {
+		return err
+	}
 	if err := validateSensitiveNameRules(cfg.SensitiveNameRules); err != nil {
 		return err
 	}
@@ -1237,6 +1246,25 @@ func (configValue *Config) WalkOptions() fs.WalkOptions {
 func (configValue *Config) IsAIEnabled() bool {
 	return configValue.AI.Enabled &&
 		configValue.AI.BaseURL != ""
+}
+
+// VolumeRel joins the configured volumes_dir (if any) with the volume-relative
+// name. The result is still repository-relative: callers join it to the root as
+// before, so empty VolumesDir reproduces the historical placement byte-for-byte.
+func VolumeRel(volumesDir, rel string) string {
+	return filepath.Join(filepath.FromSlash(volumesDir), filepath.FromSlash(rel))
+}
+
+// validateVolumesDir applies the same repository-relative rule as index_path.
+func validateVolumesDir(volumesDir string) error {
+	if volumesDir == "" {
+		return nil
+	}
+	clean, err := fs.NormalizeRelPath(volumesDir)
+	if err != nil || clean != volumesDir {
+		return fmt.Errorf("volumes_dir_invalid: %q must be a repository-relative path without .. or a leading slash", volumesDir)
+	}
+	return nil
 }
 
 // validateIndexPath refuses an index_path that is not a plain path inside the
